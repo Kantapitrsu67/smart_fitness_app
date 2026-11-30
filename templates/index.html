@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>1. สแกนใบหน้าเข้าสู่ระบบ / ลงทะเบียน</h2>
+<div style="display: flex; flex-wrap: wrap; gap: 20px;">
+    <div>
+        <video id="vid" autoplay playsinline muted style="width: 340px; max-width: 100%; border-radius: 8px; transform: scaleX(-1); background: #000;"></video>
+        <p id="msg" style="color: #facc15; font-weight: bold;">กำลังเปิดกล้อง...</p>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 12px; min-width: 260px;">
+        <button id="btnAuto" class="btn btn-green" onclick="toggleAuto()">🔄 กำลังสแกนอัตโนมัติ (กดเพื่อหยุด)</button>
+        <hr style="border-color: #334155; width: 100%;">
+        <input id="nameIn" placeholder="พิมพ์ชื่อเพื่อลงทะเบียนใหม่">
+        <button class="btn" onclick="registerFace()">บันทึกใบหน้าใหม่</button>
+        <a href="/workout" class="btn btn-gray" style="text-align:center; text-decoration:none;">ข้ามไปเล่นแบบ Guest</a>
+        <small style="color: #94a3b8;">รายชื่อในระบบ: {{ users | join(', ') }}</small>
+    </div>
+</div>
+
+<script>
+    const vid = document.getElementById("vid"), msg = document.getElementById("msg");
+    let autoScan = true, busy = false, logged = false;
+
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } })
+        .then(s => { vid.srcObject = s; msg.innerText = "กำลังค้นหาใบหน้าอัตโนมัติ..."; })
+        .catch(() => { msg.innerText = "เปิดกล้องไม่ได้: กรุณาเปิดผ่าน Safari/Chrome และกดอนุญาตกล้อง"; });
+
+    function toggleAuto() {
+        autoScan = !autoScan;
+        const btn = document.getElementById("btnAuto");
+        btn.innerText = autoScan ? "🔄 กำลังสแกนอัตโนมัติ (กดเพื่อหยุด)" : "▶ เปิดสแกนหน้าอัตโนมัติ";
+        btn.className = autoScan ? "btn btn-green" : "btn btn-gray";
+    }
+
+    async function sendFace(name) {
+        if (!vid.videoWidth || vid.readyState < 2) {
+            if (name) msg.innerText = "กล้องยังไม่พร้อม กรุณารอภาพขึ้นก่อนกดบันทึก";
+            return;
+        }
+        if (name) msg.innerText = "กำลังส่งข้อมูลบันทึกใบหน้า...";
+        try {
+            const scale = 480 / vid.videoWidth;
+            const c = document.createElement("canvas");
+            c.width = 480;
+            c.height = Math.round(vid.videoHeight * scale);
+            c.getContext("2d").drawImage(vid, 0, 0, c.width, c.height);
+
+            const res = await fetch("/api/face", {
+                method: "POST", headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({ name: name, image: c.toDataURL("image/jpeg", 0.75) })
+            });
+            const data = await res.json();
+            msg.innerText = data.msg;
+            if (data.ok && !logged) {
+                logged = true;
+                setTimeout(() => location.href = "/workout", 700);
+            }
+        } catch (e) {
+            if (name) msg.innerText = "เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ กรุณาเช็กเน็ตหรือ Tunnel";
+        }
+    }
+
+    setInterval(async () => {
+        const typing = document.getElementById("nameIn").value.trim() !== "";
+        if (!autoScan || busy || logged || typing) return;
+        busy = true;
+        await sendFace("");
+        busy = false;
+    }, 1200);
+
+    function registerFace() {
+        const name = document.getElementById("nameIn").value.trim();
+        if (!name) return alert("กรุณาพิมพ์ชื่อก่อนบันทึกครับ");
+        sendFace(name);
+    }
+</script>
+{% endblock %}

@@ -1,0 +1,6 @@
+flask
+ultralytics
+opencv-python
+numpy
+face_recognition
+matplotlib

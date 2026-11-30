@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% block content %}
+<div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 16px;">
+    <div style="display: flex; align-items: center; gap: 12px;">
+        {% if is_admin and st.face_img %}
+            <img src="{{ st.face_img }}" style="width: 56px; height: 56px; border-radius: 50%; object-fit: cover; border: 2px solid #38bdf8;">
+        {% endif %}
+        <h2 style="margin:0;">3. รีพอร์ตสรุปผล ({{ target }})</h2>
+    </div>
+
+    {% if is_admin %}
+        <form method="get" style="display: flex; gap: 8px; align-items: center;">
+            <span style="color: #facc15; font-weight: bold;">[Admin]</span>
+            <select name="user" onchange="this.form.submit()">
+                {% for u in users %}<option value="{{ u }}" {% if u==target %}selected{% endif %}>{{ u }}</option>{% endfor %}
+            </select>
+            <button type="button" class="btn btn-gray" onclick="adminAuth('logout')">ล็อกสิทธิ์</button>
+        </form>
+    {% else %}
+        <div style="display: flex; gap: 8px;">
+            <input id="adminPw" type="password" placeholder="รหัส Admin" style="width: 120px;">
+            <button class="btn" onclick="adminAuth('login')">โหมด Admin</button>
+        </div>
+    {% endif %}
+</div>
+
+<p style="font-size: 1.1rem; background: #0f172a; padding: 14px; border-radius: 8px;">
+    สมบูรณ์: <b style="color:#22c55e">{{ valid }} ครั้ง</b> |
+    ไม่สุดมุม: <b style="color:#ef4444">{{ inc }} ครั้ง</b> |
+    หลังค่อม: <b style="color:#facc15">{{ st.back_warn }} ครั้ง</b> |
+    พลังงาน: <b style="color:#38bdf8">{{ kcal }} kcal ({{ acc }}%)</b>
+</p>
+
+<img src="/chart.png?user={{ target }}" style="width: 100%; border-radius: 8px; margin: 14px 0;">
+
+<div style="display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 24px;">
+    <button class="btn btn-red" onclick="resetStat()">ล้างสถิติของ {{ target }}</button>
+    {% if is_admin %}
+        <button class="btn" style="background: #7f1d1d;" data-user="{{ target }}" onclick="deleteUser(this.dataset.user)">🗑️ ลบข้อมูล "{{ target }}" ถาวร</button>
+    {% endif %}
+</div>
+
+{% if is_admin %}
+<hr style="border-color: #334155; margin: 20px 0;">
+<div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;">
+    <h3 style="color: #facc15; margin: 0;">📋 รายชื่อสมาชิกและรูปใบหน้าทั้งหมด (Admin)</h3>
+    <a href="/export.csv" class="btn btn-green" style="text-decoration: none;">📥 ดาวน์โหลดทั้งหมด (.csv)</a>
+</div>
+
+<div style="overflow-x: auto;">
+    <table style="width: 100%; border-collapse: collapse; background: #0f172a; border-radius: 8px; overflow: hidden; text-align: left;">
+        <thead>
+            <tr style="background: #1e293b; color: #38bdf8;">
+                <th style="padding: 10px;">ใบหน้า</th>
+                <th style="padding: 10px;">ชื่อสมาชิก</th>
+                <th style="padding: 10px;">สมบูรณ์</th>
+                <th style="padding: 10px;">ไม่สุดมุม</th>
+                <th style="padding: 10px;">หลังค่อม</th>
+                <th style="padding: 10px;">จัดการ</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for u, info in db.items() %}
+            {% set u_valid = info.CURL.valid + info.SQUAT.valid + info.PRESS.valid %}
+            {% set u_inc = info.CURL.inc + info.SQUAT.inc + info.PRESS.inc %}
+            <tr style="border-bottom: 1px solid #1e293b;">
+                <td style="padding: 10px;">
+                    {% if info.face_img %}
+                        <img src="{{ info.face_img }}" style="width: 48px; height: 48px; border-radius: 50%; object-fit: cover; border: 2px solid #22c55e;">
+                    {% else %}
+                        <div style="width: 48px; height: 48px; border-radius: 50%; background: #334155; display: flex; align-items: center; justify-content: center; font-size: 0.7rem; color: #94a3b8;">ไม่มีรูป</div>
+                    {% endif %}
+                </td>
+                <td style="padding: 10px; font-weight: bold;">{{ u }}</td>
+                <td style="padding: 10px; color: #22c55e;">{{ u_valid }} ครั้ง</td>
+                <td style="padding: 10px; color: #ef4444;">{{ u_inc }} ครั้ง</td>
+                <td style="padding: 10px; color: #facc15;">{{ info.back_warn }} ครั้ง</td>
+                <td style="padding: 10px; display: flex; gap: 6px; flex-wrap: wrap;">
+                    <a href="/report?user={{ u }}" class="btn" style="padding: 6px 10px; font-size: 0.85rem; text-decoration: none;">ดูกราฟ</a>
+                    <a href="/export.csv?user={{ u }}" class="btn btn-green" style="padding: 6px 10px; font-size: 0.85rem; text-decoration: none;">📥 โหลด CSV</a>
+                    <button class="btn btn-red" style="padding: 6px 10px; font-size: 0.85rem;" data-user="{{ u }}" onclick="deleteUser(this.dataset.user)">ลบ</button>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endif %}
+
+<script>
+    async function adminAuth(act) {
+        const pw = document.getElementById("adminPw")?.value || "";
+        const res = await fetch("/api/admin", {
+            method: "POST", headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({ action: act, password: pw })
+        });
+        const d = await res.json();
+        if (d.ok) location.reload();
+        else alert(d.msg);
+    }
+
+    async function resetStat() {
+        if (!confirm("ยืนยันการล้างสถิติของ {{ target }} ใช่หรือไม่?")) return;
+        await fetch("/api/reset", { method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({user: "{{ target }}"}) });
+        location.reload();
+    }
+
+    async function deleteUser(targetName) {
+        if (!confirm(`คำเตือน: ต้องการลบข้อมูล '${targetName}' ทิ้งถาวรใช่หรือไม่?`)) return;
+        const res = await fetch("/api/delete_user", {
+            method: "POST", headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({ user: targetName })
+        });
+        const d = await res.json();
+        if (d.ok) location.href = "/report";
+        else alert(d.msg);
+    }
+</script>
+{% endblock %}

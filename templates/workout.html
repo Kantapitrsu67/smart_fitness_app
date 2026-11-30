@@ -1,0 +1,270 @@
+{% extends "base.html" %}
+{% block content %}
+<!-- ส่วนที่ 1: ปุ่มเลือกท่า และแถบตั้งค่าเซ็ต -->
+<div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px;">
+    <button id="b-CURL" class="btn" onclick="setMode('CURL')">1. Bicep Curl</button>
+    <button id="b-SQUAT" class="btn btn-gray" onclick="setMode('SQUAT')">2. Squat (+เช็กหลัง)</button>
+    <button id="b-PRESS" class="btn btn-gray" onclick="setMode('PRESS')">3. Shoulder Press</button>
+    <button class="btn btn-gray" onclick="flipCam()">สลับกล้อง</button>
+    <button id="btnPause" class="btn" style="background:#d97706; margin-left:auto;" onclick="togglePause()">⏸ หยุดเวลา (พัก)</button>
+</div>
+
+<div style="background: #0f172a; padding: 10px 14px; border-radius: 8px; display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; border: 1px solid #334155;">
+    <b style="color:#38bdf8;">ตั้งค่า (<span id="cfgMode">CURL</span>):</b>
+    <label>เซ็ต: <input id="inSets" type="number" value="3" min="1" style="width: 55px; padding: 6px;"></label>
+    <label>ครั้ง/เซ็ต: <input id="inReps" type="number" value="10" min="1" style="width: 55px; padding: 6px;"></label>
+    <label>พัก(วิ): <input id="inRest" type="number" value="15" min="3" style="width: 55px; padding: 6px;"></label>
+    <button class="btn btn-green" style="padding: 8px 14px;" onclick="startPlan()">▶ เริ่มตามเซ็ต</button>
+</div>
+
+<div id="warn" style="display:block; background:#0284c7; padding:10px; border-radius:6px; font-weight:bold; margin-bottom:10px;">
+    กรอกจำนวนเซ็ต/ครั้งด้านบน แล้วกดปุ่ม "▶ เริ่มตามเซ็ต"
+</div>
+
+<!-- ส่วนที่ 2: จอกล้อง (ซ้าย) และแผงสถิติเรียลไทม์ (ขวา) -->
+<div style="display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-start;">
+    <div style="flex: 2; min-width: 300px; position: relative; aspect-ratio: 4/3; background: #000; border-radius: 8px; overflow: hidden;">
+        <video id="vid" autoplay playsinline style="width:100%; height:100%; object-fit:cover; transform:scaleX(-1);"></video>
+        <canvas id="cvs" style="position:absolute; top:0; left:0; width:100%; height:100%; transform:scaleX(-1);"></canvas>
+        
+        <!-- หน้าต่างแจ้งเตือนเวลาพัก และตัวเลือกหลังเล่นครบทุกเซ็ต -->
+        <div id="pauseOverlay" style="display:none; position:absolute; inset:0; background:rgba(15,23,42,0.88); color:#facc15; font-size:1.3rem; font-weight:bold; flex-direction:column; gap:14px; align-items:center; justify-content:center; text-align:center; padding:16px;">
+            <span id="ovText" style="white-space: pre-line;">⏸ หยุดพักชั่วคราว</span>
+            <button id="btnSkipRest" class="btn" style="display:none;" onclick="endRest()">ข้ามเวลาพัก ▶</button>
+            
+            <div id="nextActionBox" style="display:none; flex-direction:column; gap:10px; width:100%; max-width:340px;">
+                <div style="display:flex; gap:6px; justify-content:center; flex-wrap:wrap;">
+                    <button class="btn" style="font-size:0.9rem; padding:8px 12px;" onclick="setMode('CURL')">1. Bicep Curl</button>
+                    <button class="btn" style="font-size:0.9rem; padding:8px 12px;" onclick="setMode('SQUAT')">2. Squat</button>
+                    <button class="btn" style="font-size:0.9rem; padding:8px 12px;" onclick="setMode('PRESS')">3. Press</button>
+                </div>
+                <button class="btn btn-green" style="width:100%; font-size:1rem;" onclick="finishWorkout()">✅ บันทึกข้อมูลเลย (ดูรีพอร์ต)</button>
+            </div>
+        </div>
+    </div>
+
+    <div style="flex: 1; min-width: 230px; background: #0f172a; padding: 16px; border-radius: 8px; display: flex; flex-direction: column; gap: 10px;">
+        <h3 style="margin: 0; color: #38bdf8; border-bottom: 1px solid #1e293b; padding-bottom: 8px;">📊 สถิติเรียลไทม์</h3>
+        <div style="display: flex; justify-content: space-between;"><span>⏱ เวลาฝึก:</span><b id="tTxt" style="color: #facc15; font-size: 1.2rem;">00:00</b></div>
+        <div style="display: flex; justify-content: space-between;"><span>🎯 เซ็ตปัจจุบัน:</span><b id="setTxt" style="color: #38bdf8; font-size: 1.2rem;">1 / 3</b></div>
+        <div style="display: flex; justify-content: space-between;"><span>💪 ครั้งในเซ็ต:</span><b id="repTxt" style="color: #22c55e; font-size: 1.2rem;">0 / 10</b></div>
+        <div style="display: flex; justify-content: space-between;"><span>✅ ครบชุดแล้ว:</span><b id="doneTxt" style="color: #a855f7;">0 ชุด</b></div>
+        <div style="display: flex; justify-content: space-between;"><span>🔥 รอบรวมทั้งหมด:</span><b id="totTxt" style="color: #fff;">0 รอบ</b></div>
+
+        <hr style="border-color: #1e293b; width: 100%; margin: 2px 0;">
+        <div style="font-size: 0.9rem; color: #cbd5e1; display: flex; flex-direction: column; gap: 4px;">
+            <div>ท่า: <b id="mTxt" style="color:#38bdf8">CURL</b> (<b id="aTxt" style="color:#facc15">0°</b>)</div>
+            <div>• Bicep Curl: <b id="c-CURL">0</b> | Squat: <b id="c-SQUAT">0</b> | Press: <b id="c-PRESS">0</b></div>
+        </div>
+        <button class="btn btn-green" style="margin-top: 6px; width: 100%;" onclick="finishWorkout()">✅ เล่นเสร็จ (ดูรีพอร์ต)</button>
+    </div>
+</div>
+
+<!-- ส่วนที่ 3: ลอจิกจัดการเซ็ต นับถอยหลังเวลาพัก และเลือกท่าต่อหลังจบเซ็ต -->
+<script>
+    const vid = document.getElementById("vid"), cvs = document.getElementById("cvs"), ctx = cvs.getContext("2d");
+    let facing = "user", mode = "CURL", stage = "up", extAng = 180, warned = false, busy = false;
+    let paused = false, resting = false, planActive = false, sec = 0, restLeft = 0, restTimer = null;
+    let totalSets = 3, targetReps = 10, restSec = 15, curSet = 1, setReps = 0, doneSets = 0;
+    let counts = { CURL: 0, SQUAT: 0, PRESS: 0 };
+
+    setInterval(() => {
+        if (paused || !planActive) return;
+        sec++;
+        document.getElementById("tTxt").innerText = `${String(Math.floor(sec/60)).padStart(2,"0")}:${String(sec%60).padStart(2,"0")}`;
+    }, 1000);
+
+    function showBanner(msg, bg = "#dc2626") {
+        const w = document.getElementById("warn");
+        w.innerText = msg; w.style.background = bg; w.style.display = "block";
+    }
+
+    function updateSetUI() {
+        document.getElementById("setTxt").innerText = `${curSet} / ${totalSets}`;
+        document.getElementById("repTxt").innerText = `${setReps} / ${targetReps}`;
+        document.getElementById("doneTxt").innerText = `${doneSets} ชุด`;
+    }
+
+    function setMode(m) {
+        clearInterval(restTimer);
+        resting = false; planActive = false; paused = false; mode = m;
+        curSet = 1; setReps = 0;
+        stage = (m === "PRESS") ? "down" : "up"; extAng = (m === "PRESS") ? 0 : 180; warned = false;
+        document.getElementById("mTxt").innerText = document.getElementById("cfgMode").innerText = m;
+        document.getElementById("pauseOverlay").style.display = "none";
+        document.getElementById("nextActionBox").style.display = "none";
+        document.getElementById("btnSkipRest").style.display = "none";
+        const btnP = document.getElementById("btnPause");
+        btnP.innerText = "⏸ หยุดเวลา (พัก)"; btnP.style.background = "#d97706";
+        ["CURL", "SQUAT", "PRESS"].forEach(k => document.getElementById("b-"+k).className = (k===m) ? "btn" : "btn btn-gray");
+        updateSetUI();
+        showBanner(`เลือกท่า ${m} แล้ว: กรอกจำนวนเซ็ต/ครั้ง แล้วกด "▶ เริ่มตามเซ็ต"`, "#0284c7");
+        speak(`เลือกท่า ${m} ครับ`);
+    }
+
+    function startPlan() {
+        clearInterval(restTimer);
+        totalSets = Math.max(1, parseInt(document.getElementById("inSets").value) || 1);
+        targetReps = Math.max(1, parseInt(document.getElementById("inReps").value) || 1);
+        restSec = Math.max(1, parseInt(document.getElementById("inRest").value) || 10);
+        curSet = 1; setReps = 0; resting = false; paused = false; planActive = true;
+        stage = (mode === "PRESS") ? "down" : "up"; extAng = (mode === "PRESS") ? 0 : 180; warned = false;
+        document.getElementById("pauseOverlay").style.display = "none";
+        document.getElementById("nextActionBox").style.display = "none";
+        document.getElementById("btnSkipRest").style.display = "none";
+        document.getElementById("warn").style.display = "none";
+        updateSetUI();
+        speak(`เริ่มท่า ${mode} เซ็ตที่ 1 จาก ${totalSets} ครับ`);
+    }
+
+    function startRest() {
+        resting = true; restLeft = restSec;
+        document.getElementById("ovText").innerText = `⏳ ครบเซ็ตที่ ${curSet} พัก ${restLeft} วินาที`;
+        document.getElementById("btnSkipRest").style.display = "inline-block";
+        document.getElementById("nextActionBox").style.display = "none";
+        document.getElementById("pauseOverlay").style.display = "flex";
+        speak(`ครบเซ็ตที่ ${curSet} พัก ${restSec} วินาทีครับ`);
+
+        restTimer = setInterval(() => {
+            if (paused) return;
+            restLeft--;
+            if (restLeft <= 0) endRest();
+            else document.getElementById("ovText").innerText = `⏳ ครบเซ็ตที่ ${curSet} พัก ${restLeft} วินาที`;
+        }, 1000);
+    }
+
+    function endRest() {
+        clearInterval(restTimer);
+        resting = false; curSet++; setReps = 0;
+        stage = (mode === "PRESS") ? "down" : "up"; extAng = (mode === "PRESS") ? 0 : 180;
+        document.getElementById("pauseOverlay").style.display = "none";
+        document.getElementById("btnSkipRest").style.display = "none";
+        updateSetUI();
+        speak(`เริ่มเซ็ตที่ ${curSet} ครับ`);
+    }
+
+    function togglePause() {
+        if (!planActive) return;
+        paused = !paused;
+        const btn = document.getElementById("btnPause"), ov = document.getElementById("pauseOverlay");
+        btn.innerText = paused ? "▶ เล่นต่อ" : "⏸ หยุดเวลา (พัก)";
+        btn.style.background = paused ? "#16a34a" : "#d97706";
+        if (!resting) {
+            document.getElementById("ovText").innerText = "⏸ หยุดพักชั่วคราว";
+            document.getElementById("btnSkipRest").style.display = "none";
+            document.getElementById("nextActionBox").style.display = "none";
+            ov.style.display = paused ? "flex" : "none";
+        }
+        speak(paused ? "หยุดพักครับ" : "เริ่มฝึกต่อครับ");
+    }
+
+    function finishWorkout() {
+        paused = true; planActive = false; clearInterval(restTimer);
+        if (vid.srcObject) vid.srcObject.getTracks().forEach(t => t.stop());
+        speak("บันทึกข้อมูลเรียบร้อย เสร็จสิ้นการฝึกครับ");
+        setTimeout(() => { window.location.href = "/report"; }, 600);
+    }
+
+    function speak(txt) {
+        try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(txt); u.lang = "th-TH"; u.rate = 1.1; speechSynthesis.speak(u); } catch (e) {}
+    }
+
+    function startCam() {
+        if (vid.srcObject) vid.srcObject.getTracks().forEach(t => t.stop());
+        navigator.mediaDevices.getUserMedia({ video: { facingMode: facing } }).then(s => {
+            vid.srcObject = s;
+            vid.style.transform = cvs.style.transform = (facing === "user") ? "scaleX(-1)" : "scaleX(1)";
+        });
+    }
+    startCam();
+    function flipCam() { facing = (facing === "user") ? "environment" : "user"; startCam(); }
+
+    function addRep() {
+        counts[mode]++; setReps++;
+        document.getElementById("c-" + mode).innerText = counts[mode];
+        document.getElementById("totTxt").innerText = (counts.CURL + counts.SQUAT + counts.PRESS) + " รอบ";
+        fetch("/api/save", { method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({mode, event: "valid"}) });
+
+        if (setReps >= targetReps) {
+            if (curSet < totalSets) {
+                updateSetUI();
+                startRest();
+            } else {
+                doneSets++; planActive = false;
+                updateSetUI();
+                document.getElementById("ovText").innerText = `🎉 เล่นท่า ${mode} ครบ ${totalSets} เซ็ตแล้ว!\nต้องการเล่นท่าไหนต่อ หรือบันทึกข้อมูลเลย?`;
+                document.getElementById("btnSkipRest").style.display = "none";
+                document.getElementById("nextActionBox").style.display = "flex";
+                document.getElementById("pauseOverlay").style.display = "flex";
+                showBanner(`🎉 เล่นครบ ${totalSets} เซ็ตแล้ว! เลือกท่าถัดไปหรือกดบันทึกข้อมูลเลย`, "#16a34a");
+                speak(`ครบ ${totalSets} เซ็ตแล้วครับ ต้องการเล่นท่าไหนต่อ หรือบันทึกข้อมูลเลยครับ`);
+            }
+        } else {
+            updateSetUI();
+            speak(setReps);
+        }
+    }
+
+    function logWarn(ev, msg) {
+        showBanner(msg, "#dc2626");
+        fetch("/api/save", { method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({mode, event: ev}) });
+    }
+
+    setInterval(async () => {
+        if (paused || resting || busy || vid.readyState < 2) return;
+        busy = true;
+        try {
+            const tmp = document.createElement("canvas"); tmp.width = 480; tmp.height = 360;
+            tmp.getContext("2d").drawImage(vid, 0, 0, 480, 360);
+
+            const ctrl = new AbortController();
+            const timer = setTimeout(() => ctrl.abort(), 2000);
+            const res = await fetch("/api/pose", {
+                method: "POST", headers: {"Content-Type": "application/json"}, signal: ctrl.signal,
+                body: JSON.stringify({ mode, image: tmp.toDataURL("image/jpeg", 0.65) })
+            });
+            clearTimeout(timer);
+
+            const d = await res.json();
+            cvs.width = vid.clientWidth; cvs.height = vid.clientHeight;
+            ctx.clearRect(0, 0, cvs.width, cvs.height);
+
+            if (d.ok) {
+                const pts = d.pts.map(p => ({ x: p[0]*cvs.width, y: p[1]*cvs.height }));
+                for (let i = 0; i < pts.length - 1; i++) {
+                    ctx.beginPath(); ctx.moveTo(pts[i].x, pts[i].y); ctx.lineTo(pts[i+1].x, pts[i+1].y);
+                    ctx.lineWidth = 4;
+                    ctx.strokeStyle = (mode === "SQUAT" && i === 0 && d.bad_back) ? "#ef4444" : "#22c55e";
+                    ctx.stroke();
+                }
+                pts.forEach(p => { ctx.beginPath(); ctx.arc(p.x, p.y, 6, 0, 7); ctx.fillStyle = "#facc15"; ctx.fill(); });
+                document.getElementById("aTxt").innerText = `${Math.round(d.angle)}° (${Math.round(d.prog)}%)`;
+
+                if (!planActive) return;
+
+                const wBox = document.getElementById("warn");
+                if (mode === "SQUAT" && d.bad_back && !warned) {
+                    logWarn("back_warn", "แจ้งเตือน: กรุณายืดหลังให้ตรง อย่าก้มตัว!"); speak("ยืดหลังให้ตรงครับ"); warned = true;
+                }
+
+                if (mode === "CURL" || mode === "SQUAT") {
+                    // รีเซ็ตที่ 10% (CURL: 145°, SQUAT: 153°) และนับรอบที่ 80% (CURL: 70°, SQUAT: 108°)
+                    const [upT, dnT, hfT] = (mode === "CURL") ? [145, 70, 125] : [153, 108, 140];
+                    if (stage === "up") {
+                        extAng = Math.min(extAng, d.angle);
+                        if (d.angle <= dnT) { addRep(); stage = "down"; if(!d.bad_back && planActive) wBox.style.display="none"; }
+                        else if (d.angle >= upT && extAng < hfT) { logWarn("inc", "ทำไม่ถึง 80%!"); speak("ทำไม่สุดมุมครับ"); extAng = 180; }
+                    } else if (stage === "down" && d.angle >= upT) { stage = "up"; extAng = 180; warned = false; if(!d.bad_back) wBox.style.display="none"; }
+                } else {
+                    // PRESS: รีเซ็ตที่ 10% (93°) และนับรอบที่ 80% (145°)
+                    if (stage === "down") {
+                        extAng = Math.max(extAng, d.angle);
+                        if (d.angle >= 145) { addRep(); stage = "up"; if(planActive) wBox.style.display="none"; }
+                        else if (d.angle <= 93 && extAng > 110) { logWarn("inc", "ดันแขนไม่ถึง 80%!"); speak("ดันแขนไม่สุดครับ"); extAng = 0; }
+                    } else if (stage === "up" && d.angle <= 93) { stage = "down"; extAng = 0; }
+                }
+            }
+        } catch (e) {} finally { busy = false; }
+    }, 120);
+</script>
+{% endblock %}
