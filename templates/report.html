@@ -34,6 +34,9 @@
 <img src="/chart.png?user={{ target }}" style="width: 100%; border-radius: 8px; margin: 14px 0;">
 
 <div style="display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 24px;">
+    {% if target != 'Guest' %}
+        <button class="btn" style="background: #d97706;" data-user="{{ target }}" onclick="renameUser(this.dataset.user)">✏️ แก้ไขชื่อ</button>
+    {% endif %}
     <button class="btn btn-red" onclick="resetStat()">ล้างสถิติของ {{ target }}</button>
     {% if is_admin %}
         <button class="btn" style="background: #7f1d1d;" data-user="{{ target }}" onclick="deleteUser(this.dataset.user)">🗑️ ลบข้อมูล "{{ target }}" ถาวร</button>
@@ -77,6 +80,9 @@
                 <td style="padding: 10px; color: #facc15;">{{ info.back_warn }} ครั้ง</td>
                 <td style="padding: 10px; display: flex; gap: 6px; flex-wrap: wrap;">
                     <a href="/report?user={{ u }}" class="btn" style="padding: 6px 10px; font-size: 0.85rem; text-decoration: none;">ดูกราฟ</a>
+                    {% if u != 'Guest' %}
+                        <button class="btn" style="background: #d97706; padding: 6px 10px; font-size: 0.85rem;" data-user="{{ u }}" onclick="renameUser(this.dataset.user)">✏️ แก้ไขชื่อ</button>
+                    {% endif %}
                     <a href="/export.csv?user={{ u }}" class="btn btn-green" style="padding: 6px 10px; font-size: 0.85rem; text-decoration: none;">📥 โหลด CSV</a>
                     <button class="btn btn-red" style="padding: 6px 10px; font-size: 0.85rem;" data-user="{{ u }}" onclick="deleteUser(this.dataset.user)">ลบ</button>
                 </td>
@@ -96,6 +102,22 @@
         });
         const d = await res.json();
         if (d.ok) location.reload();
+        else alert(d.msg);
+    }
+
+    async function renameUser(oldName) {
+        const newName = prompt(`กรอกชื่อใหม่สำหรับ '${oldName}':`, oldName);
+        if (newName === null) return;
+        const cleanName = newName.trim();
+        if (!cleanName) return alert("กรุณากรอกชื่อใหม่ครับ");
+        if (cleanName === oldName) return;
+
+        const res = await fetch("/api/rename_user", {
+            method: "POST", headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({ old_name: oldName, new_name: cleanName })
+        });
+        const d = await res.json();
+        if (d.ok) location.href = `/report?user=${encodeURIComponent(d.new_name)}`;
         else alert(d.msg);
     }
 
