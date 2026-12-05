@@ -210,6 +210,40 @@ def api_delete_user():
         return jsonify(ok=True)
     return jsonify(ok=False, msg="ไม่พบข้อมูลผู้ใช้นี้")
 
+@app.route("/api/rename_user", methods=["POST"])
+def api_rename_user():
+    data = request.json
+    old_name = data.get("old_name", "").strip()
+    new_name = data.get("new_name", "").strip()
+    cur_user = session.get("user", "Guest")
+    is_admin = session.get("is_admin", False)
+
+    # อนุญาตให้แก้ชื่อได้เฉพาะ Admin หรือเจ้าของบัญชีนั้นเอง
+    if not is_admin and cur_user != old_name:
+        return jsonify(ok=False, msg="ไม่มีสิทธิ์แก้ไขชื่อผู้ใช้นี้ค่ะ")
+    if not new_name:
+        return jsonify(ok=False, msg="กรุณากรอกชื่อใหม่ค่ะ")
+    if old_name == "Guest" or new_name.lower() == "guest":
+        return jsonify(ok=False, msg="ไม่สามารถแก้ไขชื่อบัญชี Guest ได้ค่ะ")
+    if old_name == new_name:
+        return jsonify(ok=True, new_name=new_name)
+
+    db = get_db()
+    if old_name not in db:
+        return jsonify(ok=False, msg="ไม่พบข้อมูลผู้ใช้เดิมในระบบค่ะ")
+    if new_name in db:
+        return jsonify(ok=False, msg=f"ชื่อ '{new_name}' มีผู้ใช้งานแล้ว กรุณาใช้ชื่ออื่นค่ะ")
+
+    # ย้ายข้อมูลทั้งหมด (สถิติ + รหัสใบหน้า + รูปย่อ) ไปยังชื่อใหม่
+    db[new_name] = db.pop(old_name)
+    save_db(db)
+
+    # หากผู้ใช้กำลังล็อกอินชื่อนี้อยู่ ให้อัปเดตชื่อใน Session ตามไปด้วย
+    if cur_user == old_name:
+        session["user"] = new_name
+
+    return jsonify(ok=True, new_name=new_name)
+
 @app.route("/api/admin", methods=["POST"])
 def api_admin():
     data = request.json
